@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no"><title>Thief Rabbit</title>
+<link rel="manifest" href="./manifest.webmanifest"><link rel="apple-touch-icon" href="./apple-touch-icon.png">
+<meta name="theme-color" content="#bfe9fa"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Thief Rabbit">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🥕</text></svg>">
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="hud" hidden>
+  <div id="vignette"></div>
+  <div class="chips"><div class="chip" id="hearts"></div><div class="chip" id="loot"></div><div class="chip" id="boosts"></div></div>
+  <div id="foxbar" class="chip" hidden><span data-t="fox"></span><div class="bar"><div id="foxhp"></div></div></div>
+  <div id="tr"><div class="chip" id="clock">0:00.0</div><button id="pauseBtn" aria-label="Pause">II</button></div>
+  <div id="toast" role="status"></div>
+  <div id="hint" hidden><span id="hintText"></span><div class="bar"><div id="hintBar"></div></div></div>
+</div>
+<div id="stick" hidden><div id="knob"></div></div>
+<div id="touch" hidden><button id="tPull" aria-label="Pull">🥕</button><button id="tDash" aria-label="Boost">⚡<span id="tDashN">5</span></button><button id="tJump" aria-label="Jump">⬆</button></div>
+
+<section id="menu" class="panel"><div class="card">
+  <h1 data-t="title"></h1><p data-t="sub"></p>
+  <div class="row pick"><button id="normal"><span data-t="normal"></span><i data-t="ages"></i></button><button id="hard"><span data-t="hard"></span><i data-t="agesHard"></i></button></div>
+  <button id="play" class="big" data-t="play"></button>
+  <div class="row"><button id="recBtn" data-t="records"></button><button class="lang" aria-label="Language"></button><button class="mute" aria-label="Sound"></button><button class="full" aria-label="Full screen" hidden>⛶</button><button id="install" data-t="install" hidden></button></div>
+  <small id="iosHint" data-t="iosHint" hidden></small><small id="help"></small><small data-t="tips"></small>
+</div></section>
+<section id="pause" class="panel dim" hidden><div class="card"><h2 data-t="paused"></h2><div class="row"><button id="resume" class="big" data-t="resume"></button></div><div class="row"><button id="toMenu" data-t="menu"></button><button class="mute" aria-label="Sound"></button><button class="full" aria-label="Full screen" hidden>⛶</button></div></div></section>
+<section id="end" class="panel" hidden><div class="card"><h2 id="endTitle"></h2><p id="endSub"></p>
+  <form id="nameRow" hidden><b id="place"></b><div class="row"><input id="name" maxlength="14" autocomplete="off"><button data-t="save"></button></div></form>
+  <div class="row"><button id="again" class="big" data-t="again"></button></div><div class="row"><button id="endMenu" data-t="menu"></button></div></div></section>
+<section id="records" class="panel dim" hidden><div class="card"><h2><span data-t="records"></span>: <span id="recDiff"></span></h2><ol id="list"></ol><button id="recBack" data-t="back"></button></div></section>
+<script type="module" src="/src/main.ts"></script>
+</body></html>
