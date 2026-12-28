@@ -7,8 +7,7 @@
     "dev": "vite --host",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host --port 4173",
-    "test": "vitest run",
-    "deploy": "npm run build && node scripts/deploy.mjs"
+    "test": "vitest run"
   },
   "dependencies": {
     "three": "^0.188.0"
