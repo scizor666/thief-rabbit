@@ -13,7 +13,7 @@ export class View {
   readonly camera = new THREE.PerspectiveCamera(58, 1, 0.1, 260);
   yaw = 0; pitch = 0.42; zoom = 7.5; private lastDrag = 9;
   private sun = new THREE.DirectionalLight(0xfff3d6, 2.6); private round = new THREE.Group();
-  private rabbit = makeRabbit(); private fox = makeFox(); private carrots: THREE.Group[] = []; private flies: THREE.Group[] = []; private clues: THREE.Mesh[] = [];
+  private rabbit = makeRabbit(); private fox = makeFox(); private carrots: THREE.Group[] = []; private fly: number[] = []; private crumbs = 0; private flies: THREE.Group[] = []; private clues: THREE.Mesh[] = [];
   private fades: Fade[] = []; private cone: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
   private bits: Bit[] = []; private bitMesh: THREE.InstancedMesh; private bitNext = 0;
   private mark: Record<string, THREE.Sprite> = {}; private stars = new THREE.Group(); private time = 0; private grass = { value: 0 }; private bald = { value: new THREE.Vector2() };
@@ -116,7 +116,7 @@ export class View {
   load(w: World) {
     this.level = w.level;
     this.round.traverse(o => { if (o instanceof THREE.Mesh) { o.geometry.dispose(); if (o.name !== 'ink') (o.material as THREE.Material).dispose(); } });
-    this.round.clear(); this.fades = []; this.carrots = []; this.flies = []; this.clues = []; this.exit = 0;
+    this.round.clear(); this.fades = []; this.carrots = []; this.fly = w.carrots.map(() => 0); this.flies = []; this.clues = []; this.exit = 0;
     const l = w.level, h = makeHouse(); h.position.set(l.house.x, 0, l.house.z); h.rotation.y = l.house.rot; this.round.add(h);
     for (const p of l.props) {
       const g = makeProp(p.kind, p.r, p.rot); g.position.set(p.x, 0, p.z); this.round.add(g);
@@ -124,7 +124,7 @@ export class View {
       const f: Fade = { mats: [], inks: [], pos: p, r: p.kind === 'tree' ? 2.2 : p.r, tall: p.kind === 'tree', o: 1 };
       g.traverse(o => { if (o.name === 'ink') f.inks.push(o); else if (o instanceof THREE.Mesh) f.mats.push(o.material as THREE.Material); }); this.fades.push(f);
     }
-    for (const c of l.carrots) { const g = makeCarrot(1.15); g.position.set(c.x, 0.32, c.z); this.round.add(g); this.carrots.push(g); }
+    for (const c of l.carrots) { const g = makeCarrot(1.15); g.rotation.order = 'YXZ'; g.position.set(c.x, 0.32, c.z); this.round.add(g); this.carrots.push(g); }
     this.bald.value.set(l.hole.x, l.hole.z); const hole = makeHole(); hole.position.set(l.hole.x, 0, l.hole.z); this.round.add(hole);
     const pawMat = new THREE.MeshBasicMaterial({ color: 0x4c7a24, transparent: true, opacity: 0.75, depthWrite: false });
     for (const c of l.clues) for (const [x, z, r] of [[0, 0, 0.13], [-0.13, 0.17, 0.06], [0, 0.21, 0.06], [0.13, 0.17, 0.06]]) {
@@ -138,6 +138,9 @@ export class View {
     }
     this.yaw = w.rabbit.dir; this.pitch = 0.42; this.look.set(w.rabbit.x, 1.2, w.rabbit.z); this.rabbit.root.scale.setScalar(1); this.rabbit.root.visible = true;
   }
+
+  /** Something landed on the fox. */
+  squish() { this.fox.hit = 1; }
 
   drag(dx: number, dy: number) { this.yaw -= dx * 0.005; this.pitch = Math.max(0.12, Math.min(1.2, this.pitch + dy * 0.004)); this.lastDrag = 0; }
 
@@ -171,15 +174,16 @@ export class View {
       this.exit += dt; const k = Math.min(1, this.exit / 0.8);
       R.root.position.set(p.rx + (w.level.hole.x - p.rx) * k, Math.sin(k * 2.6) * 1.3 - k * k * 1.2, p.rz + (w.level.hole.z - p.rz) * k); R.root.scale.setScalar(Math.max(0.01, 1 - k * k)); R.root.visible = k < 1;
     } else R.root.visible = r.safe <= 0 || !!w.result || Math.sin(T * 26) > -0.3;
-    animate(R, dt, T, { speed: w.result ? 0 : r.speed, air: r.y, kind: 'rabbit', mood: r.pull > 0 ? 'pull' : w.result === 'ko' ? 'happy' : w.result === 'lost' ? 'dizzy' : undefined });
-    R.loot.forEach((c, i) => { c.visible = w.carried > i; });
+    animate(R, dt, T, { speed: w.result ? 0 : r.speed, air: r.y, kind: 'rabbit', pull: r.pull, mood: w.result === 'ko' ? 'happy' : w.result === 'lost' ? 'dizzy' : undefined });
+    const landed = w.carried - this.fly.filter(k => k > 0 && k < 1).length; R.loot.forEach((c, i) => { c.visible = landed > i; });
+    if (r.pull > 0 && w.reachable) { this.crumbs += dt * 9; while (this.crumbs > 1) { this.crumbs--; this.burst('dirt', w.reachable.x, 0.1, w.reachable.z, 1); } }
     if (!w.result && r.speed > 2 && r.y === 0) { this.sprint += dt * (r.dash > 0 ? 40 : 7); while (this.sprint > 1) { this.sprint--; this.burst('dust', p.rx, 0.1, p.rz, 1); } }
     // fox
-    const F = this.fox; F.root.position.set(p.fx, 0, p.fz); F.root.rotation.y = f.dir; F.root.scale.setScalar(1.12);
+    const F = this.fox; F.root.position.set(p.fx, 0, p.fz); F.root.rotation.y = f.dir; 
     animate(F, dt, T, { speed: w.result ? 0 : f.speed, air: 0, kind: 'fox', mood: f.state === 'ko' ? 'sit' : f.state === 'stunned' ? 'dizzy' : f.state === 'gloat' || w.result === 'lost' ? 'laugh' : undefined });
-    this.stars.visible = f.state === 'stunned' || f.state === 'ko'; this.stars.position.set(p.fx, f.state === 'ko' ? 1.95 : 2.2, p.fz); this.stars.rotation.y = T * 4;
+    this.stars.visible = f.state === 'stunned' || f.state === 'ko'; this.stars.position.set(p.fx, f.state === 'ko' ? 1.75 : 2.0, p.fz); this.stars.rotation.y = T * 4;
     const q = !menu && !w.result && (f.state === 'investigate' || f.state === 'search' || (f.state === 'patrol' && f.alert > 0.15)), ex = !menu && !w.result && f.state === 'chase';
-    this.mark['?'].visible = q; this.mark['!'].visible = ex; for (const k of ['?', '!']) { this.mark[k].position.set(p.fx, 2.75 + Math.sin(T * 6) * 0.08, p.fz); this.mark[k].scale.setScalar(k === '!' ? 1.1 : 0.85); }
+    this.mark['?'].visible = q; this.mark['!'].visible = ex; for (const k of ['?', '!']) { this.mark[k].position.set(p.fx, 2.5 + Math.sin(T * 6) * 0.08, p.fz); this.mark[k].scale.setScalar(k === '!' ? 1.1 : 0.85); }
     // what she can see
     const calm = f.state === 'patrol' || f.state === 'investigate' || f.state === 'search' || f.state === 'chase'; this.cone.visible = calm && !w.result && !menu;
     if (this.cone.visible) {
@@ -190,8 +194,15 @@ export class View {
     }
     // carrots
     w.carrots.forEach((c, i) => {
-      const g = this.carrots[i]; g.visible = c.state !== 'carried'; const loose = c.state === 'loose', near = c === w.reachable;
-      g.position.set(c.x, loose ? 0.75 + Math.sin(T * 4) * 0.1 : 0.32 + (near ? r.pull * 0.45 : 0), c.z); g.rotation.set(0, loose ? T * 2 : Math.atan2(p.rx - c.x, p.rz - c.z), near ? Math.sin(T * 30) * 0.1 * (r.pull > 0 ? 1 : 0.25) : Math.sin(T * 2 + i) * 0.04);
+      const g = this.carrots[i];
+      if (c.state === 'carried') { // hops in an arc over his head and onto his back
+        const k = this.fly[i] = Math.min(1, this.fly[i] + dt / 0.5); g.visible = k < 1; if (k >= 1) return;
+        const bx = p.rx - Math.sin(r.dir) * 0.45, bz = p.rz - Math.cos(r.dir) * 0.45;
+        g.position.set(c.x + (bx - c.x) * k, 0.5 + (0.3 + p.ry) * k + Math.sin(Math.PI * k) * 2.5, c.z + (bz - c.z) * k);
+        g.rotation.set(k * Math.PI * 2, r.dir + Math.PI, 0); g.scale.setScalar(1.15 - 0.53 * k); return;
+      }
+      this.fly[i] = 0; g.visible = true; g.scale.setScalar(1.15); const loose = c.state === 'loose', near = c === w.reachable;
+      g.position.set(c.x, loose ? 0.75 + Math.sin(T * 4) * 0.1 : 0.32 + (near ? r.pull * 0.45 : 0), c.z); g.rotation.set(near && r.pull > 0 ? 0.3 + r.pull * 0.15 : 0, loose ? T * 2 : Math.atan2(p.rx - c.x, p.rz - c.z), Math.sin(T * (near ? 5 : 2) + i) * (r.pull > 0 && near ? 0.03 : 0.04));
     });
     // clues appear only when he is fairly near
     const hd = Math.hypot(p.rx - w.level.hole.x, p.rz - w.level.hole.z), clue = menu ? 0 : Math.max(0, Math.min(1, (17 - hd) / 4));

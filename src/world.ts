@@ -1,8 +1,8 @@
 import {
-  BOOSTS, DASH_SPEED, DASH_TIME, type Difficulty, FOX_H, FOX_R, GRAVITY, HALF, HEARTS, JUMP_V, NEED,
-  RABBIT_R, RABBIT_SPEED, SAFE_TIME, TUNING, type Tuning,
+  BOOSTS, DASH_SPEED, DASH_TIME, type Difficulty, FOX_BONK, FOX_CARROT, FOX_R, FOX_TOP, GRAVITY, HALF, HEARTS, JUMP_V, NEED,
+  RABBIT_CARROT, RABBIT_R, RABBIT_SPEED, SAFE_TIME, STAND, TUNING, type Tuning,
 } from './config';
-import { canSee, canWalk, collide, dist, type Level, makeLevel, mulberry, Nav, type Rng, type Vec } from './level';
+import { blocked, canSee, canWalk, collide, dist, type Level, makeLevel, mulberry, Nav, pushOut, type Rng, type Vec } from './level';
 
 export interface Input { x: number; z: number; jump: boolean; dash: boolean; pull: boolean }
 export type FoxState = 'patrol' | 'investigate' | 'chase' | 'search' | 'stunned' | 'gloat' | 'ko';
@@ -73,6 +73,9 @@ export class World {
       else {
         r.pull += dt / this.t.pullTime; r.speed = 0;
         r.dir = turnTo(r.dir, Math.atan2(target.x - r.x, target.z - r.z), dt * 12);
+        // shuffles to arm's length, so he never leans into the carrot
+        const d = dist(r, target) || 1, mv = Math.max(-2.5 * dt, Math.min(2.5 * dt, STAND - d));
+        r.x += (r.x - target.x) / d * mv; r.z += (r.z - target.z) / d * mv; collide(this.level, r, RABBIT_R);
         if (r.pull >= 1) { r.pull = 0; target.state = 'carried'; this.emit('pull'); this.noise(target); }
         return;
       }
@@ -91,6 +94,7 @@ export class World {
       r.vy -= GRAVITY * dt; r.y += r.vy * dt;
       if (r.y <= 0) { r.y = 0; r.vy = 0; this.emit('land'); }
     }
+    this.offCarrots(r, RABBIT_CARROT); collide(this.level, r, RABBIT_R);
     r.hidden = this.level.props.some(o => o.kind === 'bush' && dist(o, r) < o.r * 0.9);
     for (const c of this.carrots) if (c.state === 'loose') {
       c.age += dt;
@@ -120,9 +124,9 @@ export class World {
     return canSee(this.level, f, r);
   }
 
-  private walk(to: Vec, speed: number, dt: number): boolean {
+  private walk(to: Vec, speed: number, dt: number, near = 0.5): boolean {
     const f = this.fox;
-    if (dist(f, to) < 0.5) { f.speed = 0; return true; }
+    if (dist(f, to) < near) { f.speed = 0; return true; }
     let next = to;
     if (!canWalk(this.level, f, to, FOX_R)) {
       this.repath -= dt;
@@ -136,7 +140,7 @@ export class World {
     const a = Math.atan2(next.x - f.x, next.z - f.z), s = Math.min(speed * dt, dist(f, next));
     f.dir = turnTo(f.dir, a, dt * 7); f.speed = speed;
     f.x += Math.sin(a) * s; f.z += Math.cos(a) * s;
-    collide(this.level, f, FOX_R);
+    this.offCarrots(f, FOX_CARROT, 0.12); collide(this.level, f, FOX_R);
     return false;
   }
 
@@ -159,7 +163,7 @@ export class World {
     if (sees && f.alert > 0.3) { f.dir = turnTo(f.dir, Math.atan2(r.x - f.x, r.z - f.z), dt * 3); return; }
 
     if (f.state === 'investigate') {
-      if (!this.goal || this.walk(this.goal, (t.foxPatrol + t.foxChase) / 2, dt)) this.setFox('search', t.searchTime);
+      if (!this.goal || this.walk(this.goal, (t.foxPatrol + t.foxChase) / 2, dt, 1.6)) this.setFox('search', t.searchTime);
     } else if (f.state === 'search') {
       f.dir += Math.sin(f.timer * 2.2) * dt * 2.4;
       if (f.timer <= 0) this.setFox('patrol');
@@ -172,15 +176,35 @@ export class World {
         this.goal = { x: Math.max(4 - HALF, Math.min(HALF - 4, o.x + Math.cos(a) * d)), z: Math.max(4 - HALF, Math.min(HALF - 4, o.z + Math.sin(a) * d)) };
         this.path = [];
       }
-      if (this.walk(this.goal, t.foxPatrol, dt)) { this.goal = null; f.timer = 1 + this.rnd() * 1.5; }
+      if (this.walk(this.goal, t.foxPatrol, dt, 1.6)) { this.goal = null; f.timer = 1 + this.rnd() * 1.5; }
     }
+  }
+
+  /** Room the two models need between their centres; more behind her because of the tail. */
+  get room(): number {
+    const f = this.fox, r = this.rabbit, d = dist(f, r) || 1;
+    const front = ((r.x - f.x) * Math.sin(f.dir) + (r.z - f.z) * Math.cos(f.dir)) / d;
+    return 1.25 + 0.4 * Math.max(0, -front);
+  }
+  /** Keeps the models from passing through each other. */
+  private separate() {
+    const f = this.fox, r = this.rabbit;
+    if (r.y >= FOX_TOP) return;
+    for (let i = 0; i < 4 && dist(f, r) < this.room; i++) {
+      pushOut(r, f, this.room + 0.001); collide(this.level, r, RABBIT_R); this.offCarrots(r, RABBIT_CARROT);
+      if (dist(f, r) < this.room) { pushOut(f, r, this.room + 0.001); collide(this.level, f, FOX_R); } // he is against a wall
+    }
+  }
+  private offCarrots(p: Vec & { y?: number }, min: number, slip = 0) {
+    min *= Math.max(0, Math.min(1, (1.8 - (p.y ?? 0)) / 0.8)); // slides off gradually when he lands on one
+    for (const c of this.carrots) if (c.state !== 'carried') pushOut(p, c, min, slip);
   }
 
   private contact() {
     const f = this.fox, r = this.rabbit, d = dist(f, r);
-    if (d > FOX_R + RABBIT_R + 0.25) return;
-    let nx = d > 0.01 ? (r.x - f.x) / d : Math.sin(f.dir), nz = d > 0.01 ? (r.z - f.z) / d : Math.cos(f.dir);
-    if (r.y > FOX_H * 0.8 && r.vy < 0) {
+    if (d > this.room + 0.08 || r.y > FOX_TOP) return;
+    const nx = d > 0.01 ? (r.x - f.x) / d : Math.sin(f.dir), nz = d > 0.01 ? (r.z - f.z) / d : Math.cos(f.dir);
+    if (r.y > FOX_BONK && r.vy < 0 && d < 1.15) {
       r.vy = 7.5; r.kx = nx * 7; r.kz = nz * 7;
       if (f.guard > 0) { this.emit('boing'); return; }
       f.hp--; f.guard = this.t.stun + this.t.bonkGuard;
@@ -188,11 +212,16 @@ export class World {
       this.setFox('stunned', this.t.stun); this.emit('bonk');
       return;
     }
-    if (r.y > FOX_H * 0.8 || r.safe > 0 || f.state === 'stunned' || f.state === 'gloat') return;
-    r.hearts--; r.safe = SAFE_TIME; r.pull = 0; r.dash = 0; r.kx = nx * 12; r.kz = nz * 12; r.vy = 5; r.y = 0.01;
+    this.separate();
+    if (r.y > FOX_BONK || r.safe > 0 || f.state === 'stunned' || f.state === 'gloat') return;
+    r.hearts--; r.safe = SAFE_TIME; r.pull = 0; r.dash = 0; r.kx = nx * 12; r.kz = nz * 12; r.vy = 5; r.y = Math.max(r.y, 0.01);
     f.alert = 0;
     const c = this.carrots.find(c => c.state === 'carried');
-    if (c) { c.state = 'loose'; c.age = 0; c.x = f.x; c.z = f.z; }
+    if (c) { // falls beside her, with room to walk around it
+      const spots = [2, -2, 3, -3, 4, 1, -1, 0].map(k => ({ x: f.x + Math.sin(f.dir + k * Math.PI / 4) * 1.4, z: f.z + Math.cos(f.dir + k * Math.PI / 4) * 1.4 }));
+      const p = spots.find(p => !blocked(this.level, p, 1.3)) ?? spots.find(p => !blocked(this.level, p, 0.4)) ?? { x: f.x, z: f.z };
+      c.state = 'loose'; c.age = 0; c.x = p.x; c.z = p.z;
+    }
     this.emit('caught'); this.setFox('gloat', 2.2);
     if (r.hearts <= 0) { this.result = 'lost'; this.emit('gameover'); }
   }

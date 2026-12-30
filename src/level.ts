@@ -55,6 +55,13 @@ export function collide(l: Pick<Level, 'house' | 'props'>, p: Vec, r: number): v
   p.x = Math.max(-m, Math.min(m, p.x)); p.z = Math.max(-m, Math.min(m, p.z));
 }
 
+/** Pushes `p` out of a round thing. `slip` turns the push a little, so walkers slide around it. */
+export function pushOut(p: Vec, o: Vec, min: number, slip = 0): void {
+  const d = dist(p, o); if (d >= min) return;
+  const a = (d > 1e-4 ? Math.atan2(p.z - o.z, p.x - o.x) : 0) + slip;
+  p.x = o.x + Math.cos(a) * min; p.z = o.z + Math.sin(a) * min;
+}
+
 function segCircle(a: Vec, b: Vec, c: Vec, r: number): boolean {
   const dx = b.x - a.x, dz = b.z - a.z, len = dx * dx + dz * dz;
   const t = len ? Math.max(0, Math.min(1, ((c.x - a.x) * dx + (c.z - a.z) * dz) / len)) : 0;

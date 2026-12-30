@@ -60,6 +60,39 @@ describe('rules', () => {
   });
 });
 
+describe('models never overlap', () => {
+  it('rabbit, fox and carrots stay apart during wild play', () => {
+    const min = { fox: 9, rabbitCarrot: 9, foxCarrot: 9 };
+    for (let s = 0; s < 40; s++) {
+      const w = new World(s * 13 + 1, s % 2 ? 'hard' : 'normal'); let dir = 0;
+      for (let i = 0; i < 1500 && !w.result; i++) {
+        if (i % 20 === 0) dir = Math.atan2(w.fox.x - w.rabbit.x, w.fox.z - w.rabbit.z) + Math.sin(i * s) * 0.8;
+        w.rabbit.hearts = 3;
+        w.step(1 / 60, { x: Math.sin(dir), z: Math.cos(dir), jump: i % 50 === 0, dash: false, pull: i % 200 > 120 });
+        if (w.rabbit.y < 1.35) min.fox = Math.min(min.fox, dist(w.rabbit, w.fox) - w.room);
+        for (const c of w.carrots) if (c.state !== 'carried') {
+          if (w.rabbit.y < 0.9) min.rabbitCarrot = Math.min(min.rabbitCarrot, dist(w.rabbit, c));
+          min.foxCarrot = Math.min(min.foxCarrot, dist(w.fox, c));
+        }
+      }
+    }
+    console.log('closest', JSON.stringify(min));
+    expect(min.fox).toBeGreaterThan(-0.12); expect(min.rabbitCarrot).toBeGreaterThan(0.6); expect(min.foxCarrot).toBeGreaterThan(0.85);
+  });
+  it('he pulls from arm\'s length', () => {
+    const w = new World(3, 'normal'), c = w.carrots[0]; w.fox.state = 'gloat'; w.fox.timer = 1e9; w.rabbit.x = c.x + 0.3; w.rabbit.z = c.z;
+    for (let i = 0; i < 40; i++) w.step(1 / 60, { ...idle, pull: true });
+    expect(dist(w.rabbit, c)).toBeCloseTo(0.98, 1);
+  });
+  it('a normal jump can land on the fox', () => {
+    const w = new World(3, 'normal'); w.fox.state = 'gloat'; w.fox.timer = 1e9; w.carrots = [];
+    w.fox.x = 0; w.rabbit.x = w.fox.x; w.rabbit.z = w.fox.z + 3.2;
+    const seen: string[] = [];
+    for (let i = 0; i < 70; i++) { w.step(1 / 60, { ...idle, z: -1, jump: i === 0 }); seen.push(...w.events.splice(0)); }
+    expect(seen).toContain('bonk');
+  });
+});
+
 describe('records', () => {
   it('keeps the ten fastest, per difficulty', () => {
     const s = fake();

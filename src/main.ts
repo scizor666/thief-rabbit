@@ -133,6 +133,7 @@ function on(e: GameEvent) {
   if (e === 'heard') setTimeout(() => { if (screen === 'play' && !world.result) toast('heard'); }, 900);
   if (e === 'caught') buzz([60, 40, 60]); if (e === 'bonk' || e === 'pull') buzz(30);
   if (e === 'bonk') { toast('bonk', 0.9); view.burst('star', f.x, 1.9, f.z, 12); }
+  if (e === 'bonk' || e === 'boing' || e === 'ko') view.squish();
   if (e === 'boing') toast('guard', 1); if (e === 'land') view.burst('dust', r.x, 0.1, r.z, 5);
   if (e === 'ko' || e === 'escape') view.burst('party', r.x, 1, r.z, 70);
   const m: Partial<Record<GameEvent, Key>> = { spotted: 'spotted', lost: 'lostYou', needmore: 'needmore', full: 'full', caught: 'caught', noboost: 'noboost' }; if (m[e]) toast(m[e]!);

@@ -41,11 +41,13 @@ const line = (pts: number[][], r = 0.02) => new THREE.Mesh(
 export interface Rig {
   root: THREE.Group; body: THREE.Group; head: THREE.Group; legs: THREE.Object3D[]; arms: THREE.Object3D[]; ears: THREE.Object3D[]; tail: THREE.Object3D;
   phase: number; squash: number;
+  /** 1 right after something landed on top, then fades. */
+  hit: number;
 }
 function rig(): Rig {
   const root = new THREE.Group(), body = new THREE.Group(), head = new THREE.Group();
   root.add(body); body.add(head);
-  return { root, body, head, legs: [], arms: [], ears: [], tail: new THREE.Group(), phase: 0, squash: 0 };
+  return { root, body, head, legs: [], arms: [], ears: [], tail: new THREE.Group(), phase: 0, squash: 0, hit: 0 };
 }
 
 export function makeRabbit(): Rig & { loot: THREE.Object3D[] } {
@@ -161,19 +163,26 @@ export function makeHole(): THREE.Group {
 }
 
 /** Procedural animation: everything is driven by speed, height and mood. */
-export function animate(r: Rig, dt: number, time: number, o: { speed: number; air: number; kind: 'rabbit' | 'fox'; mood?: 'dizzy' | 'laugh' | 'pull' | 'sit' | 'happy' }) {
+export function animate(r: Rig, dt: number, time: number, o: { speed: number; air: number; kind: 'rabbit' | 'fox'; mood?: 'dizzy' | 'laugh' | 'sit' | 'happy'; pull?: number }) {
   const run = Math.min(1, o.speed / 5), hop = o.kind === 'rabbit';
   r.phase += dt * (hop ? 9 + o.speed * 0.9 : 6 + o.speed * 1.5) * (run > 0.05 ? 1 : 0.25);
   const s = Math.sin(r.phase), c = Math.cos(r.phase), air = o.air > 0;
   const bob = run > 0.05 && !air ? Math.abs(s) * (hop ? 0.24 : 0.1) * run : Math.sin(time * 2.6) * 0.012;
   r.squash += ((air ? 0.12 : run > 0.05 ? (Math.abs(s) - 0.5) * 0.12 * run : 0) - r.squash) * Math.min(1, dt * 16);
-  r.body.position.y = bob; r.body.scale.set(1 - r.squash * 0.5, 1 + r.squash, 1 - r.squash * 0.5);
+  r.hit = Math.max(0, r.hit - dt * 4); const q = r.squash - r.hit * 0.3;
+  r.body.position.y = bob; r.body.scale.set(1 - q * 0.5, 1 + q, 1 - q * 0.5);
   r.body.rotation.set(run * (hop ? 0.16 : 0.22), 0, !hop ? s * 0.05 * run : 0); r.head.rotation.set(-run * 0.1, 0, 0); r.root.rotation.x = 0;
   r.legs.forEach((l, i) => { l.position.y = (hop ? 0.25 : 0.34) + bob; l.rotation.x = air ? 0.7 : hop ? s * 0.9 * run : (i ? s : -s) * 0.9 * run; });
   r.arms.forEach((a, i) => { a.rotation.set(air ? -1.4 : (i ? -c : c) * 0.7 * run, 0, 0); });
   r.ears.forEach((e, i) => { e.rotation.x = -run * (hop ? 0.6 : 0.25) - (air ? 0.4 : 0) + Math.sin(time * 1.7 + i * 2) * 0.05; });
   r.tail.rotation.z = Math.sin(time * (run > 0.05 ? 10 : 3)) * (hop ? 0.1 : 0.3);
-  if (o.mood === 'pull') { r.body.rotation.x = 0.5 + Math.sin(time * 26) * 0.07; r.arms.forEach(a => { a.rotation.x = -0.9; }); }
+  // Pulling: feet planted, arms out to the leaves, one slow lean backwards. The body must never rock back and forth.
+  const pull = o.pull ?? 0; r.arms.forEach(a => { a.scale.y = pull > 0 ? 2.2 + 0.4 * pull : 1; });
+  if (pull > 0) {
+    r.body.position.y = -0.03 * pull; r.body.rotation.set(-0.06 - 0.2 * pull, 0, 0); r.head.rotation.set(0.12, 0, 0);
+    r.arms.forEach((a, i) => { a.rotation.set(-1.7 + 0.25 * pull, 0, (i ? -1 : 1) * 0.3); });
+    r.legs.forEach(l => { l.position.y = 0.25; l.rotation.x = -0.35; }); r.ears.forEach(e => { e.rotation.x = -0.15 - 0.45 * pull; }); r.tail.rotation.z = 0;
+  }
   if (o.mood === 'dizzy' || o.mood === 'sit') { r.head.rotation.set(Math.sin(time * 5) * 0.22, 0, Math.cos(time * 5) * 0.28); r.body.rotation.z = Math.sin(time * 5) * 0.08; }
   if (o.mood === 'sit') { r.body.position.y = -0.24; r.legs.forEach(l => { l.position.y = 0.16; l.rotation.x = -1.4; }); }
   if (o.mood === 'laugh' || o.mood === 'happy') { r.body.position.y = Math.abs(Math.sin(time * 9)) * 0.14; r.arms.forEach((a, i) => { a.rotation.z = (i ? 1 : -1) * (0.6 + Math.sin(time * 18) * 0.25); }); r.head.rotation.x = -0.2; }

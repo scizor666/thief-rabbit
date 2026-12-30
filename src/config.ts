@@ -22,8 +22,13 @@ export const HEARTS = 3;
 export const NEED = 2;
 export const CARROTS = 5;
 export const GRAVITY = 22;
-export const JUMP_V = 9;
+export const JUMP_V = 10.2;      // high enough to land on top of the fox's head
 export const RABBIT_R = 0.45;
 export const FOX_R = 0.6;
-export const FOX_H = 1.0;          // feet must be above this to bonk her
+export const FOX_TOP = 1.8;        // top of her head: a falling rabbit lands here
+export const FOX_BONK = 1.35;      // lower than this he bumps into her instead
+export const STAND = 0.98;         // how far from a carrot he stands while pulling
+/** Models never get closer to a carrot than this. */
+export const RABBIT_CARROT = 0.8;
+export const FOX_CARROT = 1.1;
 export const SAFE_TIME = 3;        // protection after being caught
